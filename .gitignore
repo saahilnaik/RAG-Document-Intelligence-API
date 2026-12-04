@@ -5,6 +5,7 @@
 
 # Claude Code (local AI assistant config and instructions)
 CLAUDE.md
+learning.md
 .claude/
 
 # Python
