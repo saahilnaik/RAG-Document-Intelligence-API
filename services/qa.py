@@ -36,7 +36,8 @@ _QA_PROMPT = ChatPromptTemplate.from_messages([
     (
         "system",
         "Answer using ONLY the context below. "
-        "Cite sources as [filename:page] when referencing specific content. "
+        "Cite sources as [filename:page] when referencing specific content, using plain "
+        "ASCII square brackets exactly like [report.pdf:3]; never use any other bracket style. "
         "If the context is insufficient, say so clearly.\n\n{context}",
     ),
     MessagesPlaceholder("chat_history"),

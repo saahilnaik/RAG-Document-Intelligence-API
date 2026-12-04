@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     GROQ_API_KEY: str
-    GROQ_CHAT_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_CHAT_MODEL: str = "openai/gpt-oss-120b"
     LLM_TEMPERATURE: float = 0.0
     LLM_MAX_TOKENS: int = 1024
 
@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # LLM resilience
     LLM_TIMEOUT_SECONDS: float = 60.0
     LLM_MAX_RETRIES: int = 3
-    GROQ_FALLBACK_MODEL: str = "llama-3.1-8b-instant"  # "" disables the fallback
+    GROQ_FALLBACK_MODEL: str = "openai/gpt-oss-20b"  # "" disables the fallback
     CHUNK_SIZE: int = 1000
     CHUNK_OVERLAP: int = 200
     MAX_CONVERSATION_TURNS: int = 5

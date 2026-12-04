@@ -22,7 +22,7 @@ A production-shaped **Retrieval-Augmented Generation (RAG)** service. Upload PDF
 Browser (Next.js 14)
    │  HTTPS
    ▼
-Caddy  ── /v1/*  ──►  FastAPI (api)  ──►  Groq (Llama 3.3 70B)
+Caddy  ── /v1/*  ──►  FastAPI (api)  ──►  Groq (gpt-oss-120b)
    │                     │   │
    └── /  ──► frontend   │   ├──► Postgres  (document registry)
                          │   ├──► Redis     (sessions + ingestion queue)
@@ -58,7 +58,7 @@ POST /v1/ask or /v1/ask/stream
 | Layer | Technology |
 |---|---|
 | API | FastAPI, Uvicorn / Gunicorn |
-| LLM | Groq `llama-3.3-70b-versatile` (fallback `llama-3.1-8b-instant`) |
+| LLM | Groq `openai/gpt-oss-120b` (fallback `openai/gpt-oss-20b`) |
 | Embeddings | `BAAI/bge-small-en-v1.5` (local, 384-dim) |
 | Reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` (local) |
 | Vector store | ChromaDB (embedded or server mode) |
@@ -253,7 +253,7 @@ All settings live in `core/config.py` and are read from `.env` (see `.env.exampl
 
 | Group | Variables (defaults) |
 |---|---|
-| LLM | `GROQ_API_KEY` (**required**), `GROQ_CHAT_MODEL` (`llama-3.3-70b-versatile`), `GROQ_FALLBACK_MODEL` (`llama-3.1-8b-instant`, empty disables), `LLM_TEMPERATURE` (0.0), `LLM_MAX_TOKENS` (1024), `LLM_TIMEOUT_SECONDS` (60), `LLM_MAX_RETRIES` (3) |
+| LLM | `GROQ_API_KEY` (**required**), `GROQ_CHAT_MODEL` (`openai/gpt-oss-120b`), `GROQ_FALLBACK_MODEL` (`openai/gpt-oss-20b`, empty disables), `LLM_TEMPERATURE` (0.0), `LLM_MAX_TOKENS` (1024), `LLM_TIMEOUT_SECONDS` (60), `LLM_MAX_RETRIES` (3) |
 | Embeddings | `EMBEDDING_MODEL` (`BAAI/bge-small-en-v1.5`), `EMBEDDING_DEVICE` (`cpu`) |
 | Retrieval | `RETRIEVAL_K` (5), `HYBRID_ENABLED` (true), `RETRIEVAL_CANDIDATES` (20), `RERANK_ENABLED` (true), `RERANKER_MODEL`, `MIN_RELEVANCE_SCORE` (0.01) |
 | Chunking / memory | `CHUNK_SIZE` (1000), `CHUNK_OVERLAP` (200), `MAX_CONVERSATION_TURNS` (5), `SESSION_TTL_SECONDS` (86400) |
