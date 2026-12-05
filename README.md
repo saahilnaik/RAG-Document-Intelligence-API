@@ -233,7 +233,7 @@ venv\Scripts\python scripts/evaluate.py eval_dataset/sample_qa.jsonl --doc-id <u
 
 # Ingest a file first and fail if quality drops (this is what CI runs)
 venv\Scripts\python scripts/evaluate.py eval_dataset/sample_qa.jsonl \
-  --ingest eval_dataset/sample.pdf --fail-under faithfulness=0.70 answer_relevancy=0.60
+  --ingest eval_dataset/sample.pdf --fail-under faithfulness=0.50 answer_relevancy=0.60
 ```
 
 ## Testing and linting

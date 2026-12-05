@@ -103,10 +103,14 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CHROMA_PERSIST_DIR: ./data/chroma-ci
           AUTH_ENABLED: "false"
+        # Thresholds calibrated for openai/gpt-oss-120b over 4 runs on the 5-question
+        # sample set: faithfulness 0.56-0.75 (noisy, mean 0.67), answer_relevancy
+        # 0.67-0.71. Set below the observed minimums so only real regressions fail.
+        # Re-calibrate whenever GROQ_CHAT_MODEL changes.
         run: |
           python scripts/evaluate.py eval_dataset/sample_qa.jsonl \
             --ingest eval_dataset/sample.pdf \
-            --fail-under faithfulness=0.70 answer_relevancy=0.60
+            --fail-under faithfulness=0.50 answer_relevancy=0.60
       - uses: actions/upload-artifact@v4
         if: always()
         with:

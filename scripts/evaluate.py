@@ -5,7 +5,7 @@ Usage:
     venv\\Scripts\\python scripts/evaluate.py eval_dataset/sample_qa.jsonl [--doc-id <uuid>]
 
     # CI-style: ingest a file first, then exit 1 if mean scores are too low
-    python scripts/evaluate.py eval_dataset/sample_qa.jsonl --ingest eval_dataset/sample.pdf --fail-under faithfulness=0.7 answer_relevancy=0.6
+    python scripts/evaluate.py eval_dataset/sample_qa.jsonl --ingest eval_dataset/sample.pdf --fail-under faithfulness=0.5 answer_relevancy=0.6
 """
 import argparse
 import json
