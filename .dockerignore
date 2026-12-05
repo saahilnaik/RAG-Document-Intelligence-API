@@ -19,3 +19,9 @@ eval_results/
 .claude/
 CLAUDE.md
 docs/
+
+# Not needed in the API image (the frontend has its own build context)
+frontend/
+.github/
+learning.md
+PLAN.md

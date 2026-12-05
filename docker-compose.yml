@@ -84,7 +84,9 @@ services:
     restart: unless-stopped
 
   chroma:
-    image: chromadb/chroma:latest
+    # Keep the server on the same version as the chromadb client in requirements.txt;
+    # a floating tag lets them drift apart on the next upstream release.
+    image: chromadb/chroma:1.5.9
     environment:
       IS_PERSISTENT: "TRUE"
       PERSIST_DIRECTORY: /data
