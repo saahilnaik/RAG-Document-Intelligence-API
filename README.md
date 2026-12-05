@@ -245,7 +245,7 @@ venv\Scripts\ruff check .                           # lint
 cd frontend && npm test && npm run lint             # frontend
 ```
 
-CI (`.github/workflows/ci.yml`) runs backend lint + tests, dependency audit, frontend lint/test/build, Docker image builds with a Trivy scan and compose validation, and a weekly RAGAS quality gate on `main`. Install the pre-commit hooks with `pre-commit install`.
+CI (`.github/workflows/ci.yml`) runs backend lint + tests, dependency audit, frontend lint/test/build, Docker image builds with a Trivy scan and compose validation, and a weekly RAGAS quality gate on `main`. The quality gate calls Groq, so it needs a `GROQ_API_KEY` repository secret (`gh secret set GROQ_API_KEY`; Settings → Secrets and variables → Actions). Its thresholds in `ci.yml` are calibrated to the default model, so re-calibrate them if you change `GROQ_CHAT_MODEL`. Install the pre-commit hooks with `pre-commit install`.
 
 ## Configuration
 
