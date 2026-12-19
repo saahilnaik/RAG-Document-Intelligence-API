@@ -86,19 +86,30 @@ jobs:
           GROQ_API_KEY: ci
 
   # Spends Groq tokens and needs a secret, so it runs on main / manually / weekly,
-  # never on pull requests from forks.
+  # never on pull requests from forks. Skips (with a notice) when the
+  # GROQ_API_KEY secret is not configured, e.g. in a fresh fork.
   rag-quality:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     needs: [backend]
+    env:
+      # `secrets` is not available in a job-level `if`, so expose presence as a flag.
+      HAS_GROQ_KEY: ${{ secrets.GROQ_API_KEY != '' }}
     steps:
+      - name: Skip notice (GROQ_API_KEY secret not set)
+        if: env.HAS_GROQ_KEY != 'true'
+        run: echo "::notice title=rag-quality skipped::GROQ_API_KEY repo secret is not set; skipping the RAGAS quality gate."
       - uses: actions/checkout@v4
+        if: env.HAS_GROQ_KEY == 'true'
       - uses: actions/setup-python@v5
+        if: env.HAS_GROQ_KEY == 'true'
         with:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
+        if: env.HAS_GROQ_KEY == 'true'
       - name: Evaluate retrieval + generation (RAGAS) with a quality gate
+        if: env.HAS_GROQ_KEY == 'true'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CHROMA_PERSIST_DIR: ./data/chroma-ci
@@ -112,7 +123,7 @@ jobs:
             --ingest eval_dataset/sample.pdf \
             --fail-under faithfulness=0.50 answer_relevancy=0.60
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.HAS_GROQ_KEY == 'true'
         with:
           name: eval-results
           path: eval_results/
