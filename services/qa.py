@@ -151,7 +151,7 @@ def get_answer(
     doc_id: Optional[UUID] = None,
     owner_id: Optional[str] = None,
 ) -> AnswerResponse:
-    logger.info(f"Processing question for session {session_id}, doc_id={doc_id}: {question[:100]}")
+    logger.info(f"Processing question for session {session_id}, doc_id={doc_id} ({len(question)} chars)")
     llm = _get_llm(streaming=False)
     chat_history = _chat_history(session_id, owner_id)
 
@@ -192,7 +192,9 @@ async def astream_answer(
     doc_id: Optional[UUID] = None,
     owner_id: Optional[str] = None,
 ) -> AsyncIterator[dict]:
-    logger.info(f"Processing streaming question for session {session_id}, doc_id={doc_id}: {question[:100]}")
+    logger.info(
+        f"Processing streaming question for session {session_id}, doc_id={doc_id} ({len(question)} chars)"
+    )
     llm = _get_llm(streaming=True)
     chat_history = _chat_history(session_id, owner_id)
 

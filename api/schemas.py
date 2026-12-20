@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -44,10 +44,14 @@ class AnswerResponse(BaseModel):
     unverified_citations: list[str] = Field(default_factory=list)
 
 
+# Bounds what /evaluate sends to the LLM and embedder on each call.
+EvalContext = Annotated[str, Field(min_length=1, max_length=8000)]
+
+
 class EvaluateRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     answer: str = Field(min_length=1, max_length=20000)
-    contexts: list[str] = Field(max_length=20)
+    contexts: list[EvalContext] = Field(max_length=20)
     ground_truth: Optional[str] = Field(default=None, max_length=20000)
 
 

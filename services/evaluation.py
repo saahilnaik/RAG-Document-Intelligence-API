@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import Optional
 
 from langchain_groq import ChatGroq
@@ -10,7 +11,10 @@ from ragas.metrics import answer_relevancy, context_precision, faithfulness
 from core.config import get_settings
 
 
+@lru_cache(maxsize=1)
 def _make_llm_and_embeddings():
+    # Cached: loading the embedding model per request costs seconds of CPU and
+    # hundreds of MB, which made /evaluate an easy way to exhaust the server.
     settings = get_settings()
     llm = LangchainLLMWrapper(
         ChatGroq(

@@ -1,8 +1,29 @@
+import io
 import re
+import zipfile
 from pathlib import Path
 
 _PDF_MAGIC = b"%PDF-"
 _ZIP_MAGIC = b"PK\x03\x04"  # .docx is a zip container
+_MAX_ZIP_ENTRIES = 10_000
+
+
+def check_zip(contents: bytes, max_uncompressed_bytes: int) -> str:
+    """Inspect a zip (.docx) before anything decompresses it.
+
+    Returns "ok", "invalid" (unreadable archive) or "too_large" (zip bomb: too
+    many entries or too much unpacked data). Uses the sizes declared in the
+    central directory, which is safe to trust here: Python's zipfile (used by
+    docx2txt) never returns more bytes for an entry than its declared size.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(contents)) as zf:
+            infos = zf.infolist()
+    except (zipfile.BadZipFile, ValueError):
+        return "invalid"
+    if len(infos) > _MAX_ZIP_ENTRIES or sum(i.file_size for i in infos) > max_uncompressed_bytes:
+        return "too_large"
+    return "ok"
 
 
 def sanitize_filename(name: str | None, max_len: int = 150) -> str:
