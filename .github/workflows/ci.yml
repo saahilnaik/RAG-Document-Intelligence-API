@@ -86,11 +86,12 @@ jobs:
           POSTGRES_PASSWORD: ci
           GROQ_API_KEY: ci
 
-  # Spends Groq tokens and needs a secret, so it runs on main / manually / weekly,
-  # never on pull requests from forks. Skips (with a notice) when the
-  # GROQ_API_KEY secret is not configured, e.g. in a fresh fork.
+  # Spends Groq tokens against a small free-tier daily request quota (~100 RPD on
+  # gpt-oss-120b), so it runs only on the weekly schedule or when started manually
+  # (Actions > CI > Run workflow), never on push or pull request. Skips (with a notice)
+  # when the GROQ_API_KEY secret is not configured, e.g. in a fresh fork.
   rag-quality:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: [backend]
     env:
