@@ -38,6 +38,10 @@ COPY --from=builder /install /usr/local
 RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer('BAAI/bge-small-en-v1.5'); CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')" \
     && chown -R app:app /opt/hf-cache
 
+# Models are baked in above; from here on never contact the Hugging Face Hub at runtime
+# (set after the download step, which needs the network).
+ENV HF_HUB_OFFLINE=1
+
 WORKDIR /app
 COPY --chown=app:app . .
 RUN mkdir -p /app/data/uploads /app/data/chroma && chown -R app:app /app/data
