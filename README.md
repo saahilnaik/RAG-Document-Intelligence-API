@@ -84,7 +84,7 @@ cd rag-document-intelligence-api
 
 ```bash
 py -3.11 -m venv venv
-venv\Scripts\python -m pip install -r requirements.txt
+venv\Scripts\python -m pip install -r requirements-dev.txt
 copy .env.example .env
 ```
 

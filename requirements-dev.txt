@@ -1,0 +1,5 @@
+# Test + lint tooling. Not installed in the production image.
+-r requirements.txt
+pytest>=8.0.0
+fakeredis>=2.23.0
+ruff

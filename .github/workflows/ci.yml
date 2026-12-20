@@ -24,7 +24,8 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt ruff pip-audit
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu  # CPU wheel: skips ~4 GB of CUDA libs
+      - run: pip install -r requirements-dev.txt pip-audit
       - name: Lint
         run: ruff check .
       - name: Tests
@@ -106,6 +107,8 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu  # CPU wheel: skips ~4 GB of CUDA libs
+        if: env.HAS_GROQ_KEY == 'true'
       - run: pip install -r requirements.txt
         if: env.HAS_GROQ_KEY == 'true'
       - name: Evaluate retrieval + generation (RAGAS) with a quality gate
