@@ -7,9 +7,14 @@ x-backend-env: &backend-env
   AUTH_ENABLED: ${AUTH_ENABLED:-true}
   API_KEYS: ${API_KEYS:?set API_KEYS, e.g. {"<generated-key>":"alice"}}
   DATABASE_URL: postgresql+psycopg://rag:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/rag
-  REDIS_URL: redis://redis:6379/0
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
   CHROMA_HOST: chroma
   CHROMA_PORT: "8000"
+
+# Our own images run as non-root and need no Linux capabilities.
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   api:
@@ -19,6 +24,9 @@ services:
     expose:
       - "8000"  # reachable only inside the compose network, via Caddy
     environment: *backend-env
+    networks: [public, data]
+    <<: *hardened
+    mem_limit: ${API_MEM_LIMIT:-4g}  # each gunicorn worker loads the embedding + rerank models
     volumes:
       - rag-uploads:/app/data/uploads
     depends_on:
@@ -45,6 +53,10 @@ services:
     healthcheck:
       disable: true  # image HEALTHCHECK probes the API port, which the worker lacks
     environment: *backend-env
+    # `public` only for outbound traffic (e.g. Sentry); the worker listens on nothing.
+    networks: [public, data]
+    <<: *hardened
+    mem_limit: ${WORKER_MEM_LIMIT:-3g}  # caps the damage of a malicious document
     volumes:
       - rag-uploads:/app/data/uploads
     depends_on:
@@ -62,6 +74,8 @@ services:
       POSTGRES_USER: rag
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: rag
+    networks: [data]
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:
@@ -73,7 +87,11 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}  # lets the healthcheck's redis-cli authenticate
+    networks: [data]
+    mem_limit: ${REDIS_MEM_LIMIT:-512m}
     volumes:
       - redis-data:/data
     healthcheck:
@@ -90,6 +108,10 @@ services:
     environment:
       IS_PERSISTENT: "TRUE"
       PERSIST_DIRECTORY: /data
+    # Chroma 1.x has no built-in auth, so isolation is the network: only api and
+    # worker share the internal `data` network with it.
+    networks: [data]
+    mem_limit: ${CHROMA_MEM_LIMIT:-2g}
     volumes:
       - chroma-data:/data
     restart: unless-stopped
@@ -106,6 +128,9 @@ services:
     container_name: rag-frontend
     expose:
       - "3000"
+    networks: [public]
+    <<: *hardened
+    mem_limit: ${FRONTEND_MEM_LIMIT:-512m}
     depends_on:
       api:
         condition: service_healthy
@@ -113,6 +138,9 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    networks: [public]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
     ports:
       - "80:80"
       - "443:443"
@@ -126,6 +154,11 @@ services:
       - api
       - frontend
     restart: unless-stopped
+
+networks:
+  public: {}  # Caddy, frontend, api; has internet access (Groq)
+  data:
+    internal: true  # Postgres, Redis, Chroma: no internet, unreachable from Caddy/frontend
 
 volumes:
   rag-uploads:
