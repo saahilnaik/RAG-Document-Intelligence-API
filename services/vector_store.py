@@ -152,9 +152,11 @@ class VectorStoreManager:
             hits.append((Document(page_content=texts[i], metadata=metadata), score))
         return hits
 
-    def delete_document(self, doc_id: str) -> None:
+    def delete_document(self, doc_id: str, owner_id: Optional[str] = None) -> None:
+        """Delete a document's chunks. Pass owner_id so a delete can never reach
+        another tenant's chunks, even if the caller's ownership check were wrong."""
         self._ensure_initialized()
-        self._store._collection.delete(where={"doc_id": doc_id})
+        self._store._collection.delete(where=self._where(doc_id, owner_id))
         logger.info(f"Deleted document {doc_id} from vector store")
 
     def as_retriever(self, doc_id: Optional[str] = None, k: int = 5) -> BaseRetriever:

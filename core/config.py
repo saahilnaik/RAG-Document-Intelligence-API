@@ -74,7 +74,18 @@ class Settings(BaseSettings):
 
     # Per-user limits
     MAX_DOCS_PER_USER: int = 50
-    MAX_QUESTION_CHARS: int = 2000
+    MAX_QUESTION_CHARS: int = 2000  # can only lower the schema's hard cap of 2000
+
+    # Per-user requests per minute (0 disables a limit). Protects the shared Groq
+    # quota and the CPU-bound embedding/rerank path.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_ASK_PER_MINUTE: int = 20  # /ask and /ask/stream combined
+    RATE_LIMIT_UPLOAD_PER_MINUTE: int = 10
+    RATE_LIMIT_EVALUATE_PER_MINUTE: int = 5
+
+    # Decompression-bomb guards
+    MAX_UNCOMPRESSED_UPLOAD_MB: int = 200  # total unpacked size of a .docx (zip)
+    MAX_EXTRACTED_CHARS: int = 5_000_000  # text extracted from one document
 
 
 @lru_cache

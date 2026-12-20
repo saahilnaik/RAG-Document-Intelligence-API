@@ -10,7 +10,8 @@ from fastapi.responses import StreamingResponse
 from api.schemas import AnswerResponse, AskRequest, DocumentStatus, EvaluateRequest, EvaluateResponse, UploadResponse
 from core.auth import get_current_user
 from core.config import get_settings
-from core.uploads import content_matches_extension, sanitize_filename
+from core.rate_limit import rate_limit
+from core.uploads import check_zip, content_matches_extension, sanitize_filename
 from services.document_registry import document_registry
 from services.evaluation import score_single
 from services.job_queue import enqueue_ingestion
@@ -23,8 +24,12 @@ logger = logging.getLogger(__name__)
 
 _READ_CHUNK = 1024 * 1024
 
+_limit_ask = Depends(rate_limit("ask", "RATE_LIMIT_ASK_PER_MINUTE"))
+_limit_upload = Depends(rate_limit("upload", "RATE_LIMIT_UPLOAD_PER_MINUTE"))
+_limit_evaluate = Depends(rate_limit("evaluate", "RATE_LIMIT_EVALUATE_PER_MINUTE"))
 
-@router.post("/upload", response_model=UploadResponse, status_code=202)
+
+@router.post("/upload", response_model=UploadResponse, status_code=202, dependencies=[_limit_upload])
 async def upload_document(
     file: UploadFile,
     background_tasks: BackgroundTasks,
@@ -66,6 +71,12 @@ async def upload_document(
         raise HTTPException(
             status_code=415, detail=f"File content does not look like a valid {suffix} file."
         )
+    if suffix == ".docx":
+        zip_status = check_zip(contents, settings.MAX_UNCOMPRESSED_UPLOAD_MB * 1024 * 1024)
+        if zip_status == "invalid":
+            raise HTTPException(status_code=415, detail="File content does not look like a valid .docx file.")
+        if zip_status == "too_large":
+            raise HTTPException(status_code=413, detail="Document expands to more data than allowed.")
 
     doc_id = uuid4()
     upload_dir = Path(settings.UPLOAD_DIR)
@@ -103,10 +114,16 @@ async def delete_document(doc_id: UUID, user_id: str = Depends(get_current_user)
     entry = document_registry.get(doc_id, user_id)
     if not entry:
         raise HTTPException(status_code=404, detail=f"Document {doc_id} not found.")
-    vector_store_manager.delete_document(str(doc_id))
+    vector_store_manager.delete_document(str(doc_id), owner_id=user_id)
     document_registry.delete(doc_id, user_id)
     for path in Path(get_settings().UPLOAD_DIR).glob(f"{doc_id}.*"):
         path.unlink(missing_ok=True)
+
+
+def _check_question(question: str) -> None:
+    limit = get_settings().MAX_QUESTION_CHARS
+    if len(question) > limit:
+        raise HTTPException(status_code=422, detail=f"Question exceeds {limit} characters.")
 
 
 def _check_doc_ready(doc_id: UUID, user_id: str) -> None:
@@ -119,17 +136,19 @@ def _check_doc_ready(doc_id: UUID, user_id: str) -> None:
         raise HTTPException(status_code=422, detail=f"Document ingestion failed: {entry.error}")
 
 
-@router.post("/ask", response_model=AnswerResponse)
+@router.post("/ask", response_model=AnswerResponse, dependencies=[_limit_ask])
 async def ask(req: AskRequest, user_id: str = Depends(get_current_user)) -> AnswerResponse:
+    _check_question(req.question)
     if req.doc_id:
         _check_doc_ready(req.doc_id, user_id)
     return await asyncio.to_thread(get_answer, req.question, req.session_id, req.doc_id, user_id)
 
 
-@router.post("/ask/stream")
+@router.post("/ask/stream", dependencies=[_limit_ask])
 async def ask_stream(
     req: AskRequest, user_id: str = Depends(get_current_user)
 ) -> StreamingResponse:
+    _check_question(req.question)
     if req.doc_id:
         _check_doc_ready(req.doc_id, user_id)
 
@@ -140,7 +159,7 @@ async def ask_stream(
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-@router.post("/evaluate", response_model=EvaluateResponse)
+@router.post("/evaluate", response_model=EvaluateResponse, dependencies=[_limit_evaluate])
 async def evaluate_answer(req: EvaluateRequest) -> EvaluateResponse:
     scores = await asyncio.to_thread(
         score_single,

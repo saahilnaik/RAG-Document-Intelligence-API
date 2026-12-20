@@ -20,14 +20,17 @@ os.environ["API_KEYS"] = '{"test-key-alice": "alice", "test-key-bob": "bob"}'
 
 @pytest.fixture(autouse=True)
 def _reset_registries():
+    from core.rate_limit import rate_limiter
     from services.document_registry import document_registry
     from services.session_memory import session_memory
 
     document_registry._store.clear()
     session_memory._sessions.clear()
+    rate_limiter.reset()
     yield
     document_registry._store.clear()
     session_memory._sessions.clear()
+    rate_limiter.reset()
 
 
 @pytest.fixture

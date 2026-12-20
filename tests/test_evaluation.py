@@ -20,6 +20,9 @@ def mock_ragas_evaluate():
 @pytest.fixture
 def mock_llm_emb():
     """Patch _make_llm_and_embeddings so no real models are loaded."""
+    from services.evaluation import _make_llm_and_embeddings
+
+    _make_llm_and_embeddings.cache_clear()
     with (
         patch("services.evaluation.LangchainLLMWrapper"),
         patch("services.evaluation.LangchainEmbeddingsWrapper"),
@@ -27,6 +30,7 @@ def mock_llm_emb():
         patch("services.evaluation.HuggingFaceEmbeddings"),
     ):
         yield
+    _make_llm_and_embeddings.cache_clear()  # don't leak cached mocks into other tests
 
 
 def test_score_single_returns_expected_keys(mock_llm_emb, mock_ragas_evaluate):

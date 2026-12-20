@@ -25,7 +25,7 @@ def run_ingestion(
     chunks = chunk_documents(docs, str(doc_id), filename)
     for chunk in chunks:
         chunk.metadata["owner_id"] = owner_id
-    vector_store_manager.delete_document(str(doc_id))  # clear partial earlier attempt
+    vector_store_manager.delete_document(str(doc_id), owner_id=owner_id)  # clear partial earlier attempt
     vector_store_manager.store_chunks(chunks)
     document_registry.mark_ready(doc_id, len(chunks))
     logger.info(f"Stored {len(chunks)} chunks for document {doc_id}")

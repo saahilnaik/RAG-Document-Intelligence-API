@@ -172,7 +172,7 @@ def test_run_ingestion_tags_owner_and_clears_partial_chunks(monkeypatch):
 
     calls = []
     store = MagicMock()
-    store.delete_document.side_effect = lambda d: calls.append("delete")
+    store.delete_document.side_effect = lambda d, owner_id=None: calls.append(("delete", owner_id))
     store.store_chunks.side_effect = lambda c: calls.append("store")
     reg = MagicMock()
     chunks = [Document(page_content="x", metadata={})]
@@ -184,7 +184,7 @@ def test_run_ingestion_tags_owner_and_clears_partial_chunks(monkeypatch):
     d = uuid4()
     assert ingestion.run_ingestion(d, Path("f.pdf"), ".pdf", "f.pdf", "alice") == 1
     assert chunks[0].metadata["owner_id"] == "alice"
-    assert calls == ["delete", "store"]
+    assert calls == [("delete", "alice"), "store"]
     reg.mark_ready.assert_called_once_with(d, 1)
 
 
