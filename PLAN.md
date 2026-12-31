@@ -97,7 +97,7 @@ Only external signup: a free Groq account.
 
 Done on 2026-12-31: RAGAS gate fixed (the judge was scored against 300-character source previews; faithfulness 0.47 -> 0.81), security hardening merged, README polish, streaming/citation quirks, `constraints.txt` lock file, Chroma and worker healthchecks, eval report fallback path.
 
-1. **Deploy to production.** Frontend on Vercel (proxy route and steps in README). The backend needs its own host with HTTPS: **not chosen yet**.
+1. **Deploy to production.** Frontend on Vercel (proxy route and steps in README). Backend: Oracle Cloud Always Free (ARM), steps in `docs/deploy-oracle.md`; image verified for arm64 in emulation, not yet on the real machine.
 2. **Access control for the public site.** `SITE_PASSWORD` is a shared password; all visitors share one backend user. Real accounts would be needed for a multi-user product.
 3. **Uploads over 4.5 MB** fail through the Vercel proxy.
 4. **Re-calibrate RAGAS thresholds** (`0.50` / `0.60`) once a few scheduled runs show the spread after the fix.

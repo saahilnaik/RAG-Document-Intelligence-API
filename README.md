@@ -323,6 +323,8 @@ Vercel hosts only the frontend. The API loads local models and needs a persisten
 
 The browser talks to a proxy route in the Next.js app, which adds the API key on the server. Do not set `NEXT_PUBLIC_API_KEY` there. All visitors share that one backend user, so without `SITE_PASSWORD` anyone with the URL can see uploaded documents and use your Groq quota. Vercel limits request bodies to 4.5 MB, so larger uploads fail through the proxy.
 
+For a free backend host, follow [docs/deploy-oracle.md](docs/deploy-oracle.md).
+
 ## Testing and linting
 
 ```bash
