@@ -4,6 +4,10 @@ A production-shaped **Retrieval-Augmented Generation (RAG)** service. Upload PDF
 
 **Stack is 100% free**: the only signup is a free [Groq API key](https://console.groq.com). Embeddings and reranking run locally on CPU.
 
+## The problem
+
+Answers buried in long documents are slow to find, and a general-purpose chatbot will answer from memory whether or not your document supports it. This service answers only from the files you upload, cites the file and page behind each claim, flags citations it cannot match to a retrieved passage, and says so when nothing relevant was found.
+
 ## Highlights
 
 - **Hybrid retrieval**: semantic search (Chroma) + BM25 keyword search, fused with Reciprocal Rank Fusion, then reranked by a cross-encoder and filtered by a relevance threshold.
@@ -18,17 +22,34 @@ A production-shaped **Retrieval-Augmented Generation (RAG)** service. Upload PDF
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    B[Browser<br/>Next.js 14] -->|HTTPS| C[Caddy]
+    C -->|/| F[Frontend]
+    C -->|/v1/*| A[FastAPI]
+    A -->|generate| G[Groq<br/>gpt-oss-120b]
+    A --> P[(Postgres<br/>registry)]
+    A --> R[(Redis<br/>sessions, queue, limits)]
+    A --> V[(Chroma<br/>vectors)]
+    R --> W[ARQ worker<br/>extract, chunk, embed]
+    W --> V
+    W --> P
 ```
-Browser (Next.js 14)
-   │  HTTPS
-   ▼
-Caddy  ── /v1/*  ──►  FastAPI (api)  ──►  Groq (gpt-oss-120b)
-   │                     │   │
-   └── /  ──► frontend   │   ├──► Postgres  (document registry)
-                         │   ├──► Redis     (sessions + ingestion queue)
-                         │   └──► Chroma    (vectors, server mode)
-                         ▼
-                   ARQ worker (ingestion): extract → chunk → embed → store
+
+The query path:
+
+```mermaid
+flowchart LR
+    Q[Question + history] --> S[Condense follow-up]
+    S --> E[Semantic search]
+    S --> K[BM25 search]
+    E --> M[Rank fusion]
+    K --> M
+    M --> X[Cross-encoder rerank]
+    X --> T{Anything relevant?}
+    T -->|no| N[Fixed not-found reply<br/>no LLM call]
+    T -->|yes| L[Generate cited answer]
+    L --> Y[Verify citations]
 ```
 
 Without `DATABASE_URL` / `REDIS_URL` / `CHROMA_HOST` everything falls back to in-process backends (embedded Chroma, in-memory registry and sessions, FastAPI `BackgroundTasks`), which is what local development uses.
@@ -130,7 +151,7 @@ The first upload downloads the embedding model (~130 MB) and the reranker, so it
 
 ```bash
 copy .env.example .env
-# set GROQ_API_KEY, POSTGRES_PASSWORD and API_KEYS in .env
+# set GROQ_API_KEY, API_KEYS, POSTGRES_PASSWORD and REDIS_PASSWORD in .env
 docker compose up --build
 ```
 
@@ -152,6 +173,8 @@ Every endpoint except the health probes requires an `X-API-Key` header when `AUT
 API_KEYS={"<generated-key>": "alice"}
 ```
 
+`/ask`, `/upload` and `/evaluate` are rate limited per user (20, 10 and 5 requests a minute by default; `429` when exceeded).
+
 Generate a key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Documents, sessions and queries are isolated per user. `NEXT_PUBLIC_API_KEY` is visible to the browser, so use it for demos only.
 
 ## API reference
@@ -170,6 +193,38 @@ Use the versioned `/v1` prefix (unprefixed routes remain for older clients). Int
 | `GET` | `/healthz` | Liveness (never touches dependencies). |
 | `GET` | `/readyz` | Readiness: `200`, or `503` if a configured dependency is down. |
 | `GET` | `/metrics` | Prometheus metrics (internal only). |
+
+### Examples
+
+```bash
+API=http://localhost:8000          # https://localhost with Docker (add -k for the local certificate)
+KEY=your-api-key                   # omit the header when AUTH_ENABLED=false
+
+# Upload, then poll until "status": "ready"
+curl -H "X-API-Key: $KEY" -F "file=@eval_dataset/sample.pdf" $API/v1/upload
+curl -H "X-API-Key: $KEY" $API/v1/documents
+curl -H "X-API-Key: $KEY" $API/v1/documents/<doc_id>
+
+# Ask (session_id is any UUID; reuse it for follow-up questions)
+curl -H "X-API-Key: $KEY" -H "Content-Type: application/json" $API/v1/ask \
+  -d '{"question":"What is RAG?","session_id":"550e8400-e29b-41d4-a716-446655440000"}'
+
+# Stream (-N disables curl's buffering)
+curl -N -H "X-API-Key: $KEY" -H "Content-Type: application/json" $API/v1/ask/stream \
+  -d '{"question":"How are sources cited?","session_id":"550e8400-e29b-41d4-a716-446655440000"}'
+
+# Score an answer
+curl -H "X-API-Key: $KEY" -H "Content-Type: application/json" $API/v1/evaluate \
+  -d '{"question":"What is RAG?","answer":"Retrieval plus generation.","contexts":["RAG combines retrieval with generation."]}'
+
+# Delete
+curl -X DELETE -H "X-API-Key: $KEY" $API/v1/documents/<doc_id>
+
+# Probes (not exposed through Caddy)
+curl http://localhost:8000/healthz
+curl http://localhost:8000/readyz
+curl http://localhost:8000/metrics
+```
 
 ### Ask
 
@@ -236,6 +291,38 @@ venv\Scripts\python scripts/evaluate.py eval_dataset/sample_qa.jsonl \
   --ingest eval_dataset/sample.pdf --fail-under faithfulness=0.50 answer_relevancy=0.60
 ```
 
+Sample output (CI run of 2026-12-31 on `eval_dataset/`, `openai/gpt-oss-120b`):
+
+```
+#    Question                                        Faith     Rel    Prec
+1    What is RAG?                                    1.000   0.725   1.000
+2    What are the key components of the RAG Docum    0.800   0.726   1.000
+3    What does the API do with uploaded documents    1.000   0.860   1.000
+4    How does the API generate answers?              0.909   0.752   1.000
+5    What citation format does the API use?          0.333   0.955   1.000
+
+Mean scores: faithfulness=0.808, answer_relevancy=0.804, context_precision=1.000
+Quality gate passed.
+```
+
+This is a five-question, one-page smoke test, and the judge scores vary between runs. It catches regressions; it is not a benchmark.
+
+## Deploying the UI to Vercel
+
+Vercel hosts only the frontend. The API loads local models and needs a persistent disk, Chroma and (for shared state) Postgres, Redis and a worker, so run it on a server or container host with HTTPS, for example with the Docker stack above.
+
+1. Import the repository in Vercel and set **Root Directory** to `frontend`.
+2. Set these environment variables:
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | `/api/backend` |
+| `BACKEND_URL` | `https://your-api-host` |
+| `BACKEND_API_KEY` | one of the keys in the backend's `API_KEYS` (server-only) |
+| `SITE_PASSWORD` | optional, but recommended: asks visitors for this password |
+
+The browser talks to a proxy route in the Next.js app, which adds the API key on the server. Do not set `NEXT_PUBLIC_API_KEY` there. All visitors share that one backend user, so without `SITE_PASSWORD` anyone with the URL can see uploaded documents and use your Groq quota. Vercel limits request bodies to 4.5 MB, so larger uploads fail through the proxy.
+
 ## Testing and linting
 
 ```bash
@@ -292,6 +379,10 @@ All settings live in `core/config.py` and are read from `.env` (see `.env.exampl
 ## Design notes
 
 - **Local embeddings**: zero API cost; the Docker build pre-downloads the model so containers start fast.
+- **Hybrid search, then rerank**: embeddings miss exact terms (names, codes) and BM25 misses paraphrases. Rank fusion combines them without putting their scores on one scale, and the cross-encoder orders only the shortlist, which keeps CPU cost bounded.
+- **Threshold before the LLM**: refusing early is cheaper than asking a model not to guess, and it saves free-tier quota.
+- **Citations checked in code**: the prompt asks for citations, but only a check against the retrieved chunks can tell an invented one from a real one.
+- **Judge sees what the model saw**: RAGAS scores full chunks, not the 300-character previews returned in `sources`.
 - **One Chroma collection with `doc_id` metadata filters**: cross-document queries need no filter, single-document queries filter on `doc_id`, and deletion is `delete(where={"doc_id": …})`.
 - **LCEL over `ConversationalRetrievalChain`**: `create_history_aware_retriever` + `create_retrieval_chain` stream per-token deltas that map directly to SSE.
 - **Lazy initialization**: settings, models and backends are created on first use, so the app starts even with missing env vars and errors surface at request time.
@@ -302,10 +393,17 @@ All settings live in `core/config.py` and are read from `.env` (see `.env.exampl
 - **Answers say nothing was found**: check `GET /v1/documents/{doc_id}` shows `ready`; try lowering `MIN_RELEVANCE_SCORE` (with the reranker off, scores are cosine similarity and ~0.3 is a sensible value); re-upload if the data directory was cleared.
 - **Slow first request**: the embedding and reranker models download on first use.
 - **401**: send `X-API-Key` with a key from `API_KEYS`, or set `AUTH_ENABLED=false` for local use.
-- **`docker compose` fails on startup**: `API_KEYS` and `POSTGRES_PASSWORD` must be set in `.env`.
+- **`docker compose` fails on startup**: `API_KEYS`, `POSTGRES_PASSWORD` and `REDIS_PASSWORD` must be set in `.env`.
 - **`venv` fails or points to a missing Python**: the venv is machine-specific. Delete the `venv` folder and redo step 2 with Python 3.11.
 - **"An Application Control policy has blocked this file" (Windows)**: Smart App Control or WDAC is blocking compiled packages in `venv`. Allow the project's `venv` folder, or run the stack with Docker or WSL2 instead.
 - **Port in use**: `netstat -ano | findstr :8000`, then `taskkill /PID <PID> /F`.
+
+## Roadmap
+
+- Larger, multi-document evaluation set, so one question cannot swing the quality gate.
+- OCR for scanned PDFs.
+- Real user accounts in front of the API (today: static API keys).
+- GPU embedding for larger corpora.
 
 ## Resources
 
