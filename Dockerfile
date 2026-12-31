@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-COPY requirements.txt ./
+COPY requirements.txt constraints.txt ./
 # CPU-only torch: the default PyPI wheel bundles ~4 GB of CUDA libraries that are never
 # used (EMBEDDING_DEVICE=cpu). Installed in ONE resolver call with the CPU index added:
 # the "+cpu" local version outranks the plain PyPI release of the same version, so pip
@@ -15,7 +15,7 @@ COPY requirements.txt ./
 # not see /install as installed and would pull the CUDA wheel again.)
 # For GPU hosts: --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
-RUN pip install --prefix=/install --extra-index-url ${TORCH_INDEX} -r requirements.txt torch
+RUN pip install --prefix=/install --extra-index-url ${TORCH_INDEX} -r requirements.txt torch -c constraints.txt
 
 
 # ---- runtime stage: no compilers, non-root ----
