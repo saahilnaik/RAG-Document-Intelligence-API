@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -56,6 +57,22 @@ def _run_pipeline(question: str, doc_id_str: str | None, owner_id: str | None = 
     doc_id = UUID(doc_id_str) if doc_id_str else None
     response = get_answer(question, session_id, doc_id, owner_id)
     return response.answer, response.contexts
+
+
+def _write_results(rows: list[dict], output_dir: Path) -> Path:
+    """Write the JSON report, falling back to the temp dir when `output_dir` is
+    not writable (e.g. inside the image, which runs as a non-root user)."""
+    name = f"{datetime.now():%Y%m%d_%H%M%S}.json"
+    payload = json.dumps(rows, indent=2)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+        path = output_dir / name
+        path.write_text(payload)
+    except OSError as exc:
+        path = Path(tempfile.gettempdir()) / name
+        print(f"Cannot write to {output_dir} ({exc.strerror}); using {path.parent}")
+        path.write_text(payload)
+    return path
 
 
 def _print_table(results: list[dict], questions: list[str]) -> None:
@@ -112,15 +129,9 @@ def main() -> None:
     _print_table(scores, [e["question"] for e in enriched])
 
     # Write JSON output
-    output_dir = Path("eval_results")
-    output_dir.mkdir(exist_ok=True)
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    output_path = output_dir / f"{timestamp}.json"
-    output_data = [
-        {**enriched[i], **scores[i]}
-        for i in range(len(enriched))
-    ]
-    output_path.write_text(json.dumps(output_data, indent=2))
+    output_path = _write_results(
+        [{**e, **s} for e, s in zip(enriched, scores, strict=True)], Path("eval_results")
+    )
     print(f"Results written to {output_path}")
 
     means = mean_scores(scores)
