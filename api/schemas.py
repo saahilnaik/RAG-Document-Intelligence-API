@@ -3,6 +3,7 @@ from typing import Annotated, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 
 class UploadResponse(BaseModel):
@@ -42,6 +43,9 @@ class AnswerResponse(BaseModel):
     session_id: UUID
     # Citations in the answer that match no retrieved chunk (possible hallucination).
     unverified_citations: list[str] = Field(default_factory=list)
+    # Full chunk texts the model was shown (`sources[].text` is a preview).
+    # Used by the batch evaluator; never serialized to clients.
+    contexts: SkipJsonSchema[list[str]] = Field(default_factory=list, exclude=True)
 
 
 # Bounds what /evaluate sends to the LLM and embedder on each call.

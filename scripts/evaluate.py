@@ -55,8 +55,7 @@ def _run_pipeline(question: str, doc_id_str: str | None, owner_id: str | None = 
     session_id = uuid4()
     doc_id = UUID(doc_id_str) if doc_id_str else None
     response = get_answer(question, session_id, doc_id, owner_id)
-    contexts = [s.text for s in response.sources]
-    return response.answer, contexts
+    return response.answer, response.contexts
 
 
 def _print_table(results: list[dict], questions: list[str]) -> None:
