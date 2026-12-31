@@ -16,7 +16,7 @@ from langchain_groq import ChatGroq
 from api.schemas import AnswerResponse, SourceChunk
 from core.config import get_settings
 from core.observability import LLM_ERRORS, NO_ANSWER, UNVERIFIED_CITATIONS
-from services.citations import find_unverified_citations
+from services.citations import find_unverified_citations, normalize_brackets
 from services.retrieval import retrieve_chunks
 from services.session_memory import session_memory
 
@@ -36,8 +36,9 @@ _QA_PROMPT = ChatPromptTemplate.from_messages([
     (
         "system",
         "Answer using ONLY the context below. "
-        "Cite sources as [filename:page] when referencing specific content, using plain "
-        "ASCII square brackets exactly like [report.pdf:3]; never use any other bracket style. "
+        "Each context passage starts with its citation label in the form [filename:page]. "
+        "When referencing specific content, copy that label exactly, in plain ASCII square "
+        "brackets; never use any other bracket style and never invent a label. "
         "If the context is insufficient, say so clearly.\n\n{context}",
     ),
     MessagesPlaceholder("chat_history"),
@@ -115,6 +116,10 @@ def _make_retriever(doc_id: Optional[UUID], owner_id: Optional[str]) -> _Manager
     )
 
 
+def _answer_chain(llm: Runnable) -> Runnable:
+    return _QA_PROMPT | llm | StrOutputParser()
+
+
 def _format_context(docs: list[Document]) -> str:
     return "\n\n".join(
         f"[{doc.metadata.get('filename', '')}:{doc.metadata.get('page_number', '')}]\n{doc.page_content}"
@@ -171,8 +176,10 @@ def get_answer(
         session_memory.add_turn(session_id, question, NO_ANSWER_TEXT, owner_id)
         return AnswerResponse(answer=NO_ANSWER_TEXT, sources=[], session_id=session_id)
 
-    answer_text = (_QA_PROMPT | llm | StrOutputParser()).invoke(
-        {"input": question, "chat_history": chat_history, "context": _format_context(docs)}
+    answer_text = normalize_brackets(
+        _answer_chain(llm).invoke(
+            {"input": question, "chat_history": chat_history, "context": _format_context(docs)}
+        )
     )
 
     sources = _to_sources(docs)
@@ -232,9 +239,13 @@ async def astream_answer(
 
     answer_tokens: list[str] = []
     try:
-        async for chunk in (_QA_PROMPT | llm | StrOutputParser()).astream(
+        async for chunk in _answer_chain(llm).astream(
             {"input": question, "chat_history": chat_history, "context": _format_context(docs)}
         ):
+            # gpt-oss reasoning deltas arrive as empty strings.
+            if not chunk:
+                continue
+            chunk = normalize_brackets(chunk)
             answer_tokens.append(chunk)
             yield {"type": "token", "data": chunk}
     except Exception as exc:

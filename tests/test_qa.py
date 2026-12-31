@@ -112,3 +112,32 @@ def test_answer_keeps_full_context_for_evaluation_but_does_not_serialize_it(monk
     assert resp.contexts == [long_text]  # what the model saw, for the RAGAS judge
     assert len(resp.sources[0].text) == 300  # display preview unchanged
     assert "contexts" not in resp.model_dump()
+
+
+def test_stream_skips_empty_deltas_and_normalizes_fullwidth_brackets(monkeypatch, store):
+    async def astream(*args, **kwargs):
+        for piece in ["", "See ", "", "\u3010a.pdf:2\u3011"]:
+            yield piece
+
+    chain = MagicMock()
+    chain.astream = astream
+    monkeypatch.setattr(qa, "_answer_chain", lambda llm: chain)
+    _use_llm(monkeypatch, ["unused"])
+
+    tokens = [e["data"] for e in _collect(owner_id="alice") if e["type"] == "token"]
+
+    assert tokens == ["See ", "[a.pdf:2]"]
+    assert session_memory.get_turns(SID, "alice")[0]["answer"] == "See [a.pdf:2]"
+
+
+def test_get_answer_normalizes_fullwidth_brackets(monkeypatch, store):
+    _use_llm(monkeypatch, ["See \u3010a.pdf:2\u3011."])
+    resp = qa.get_answer("q", SID, owner_id="alice")
+    assert resp.answer == "See [a.pdf:2]."
+    assert resp.unverified_citations == []
+
+
+def test_qa_prompt_has_no_example_filename_to_echo():
+    system = qa._QA_PROMPT.messages[0].prompt.template
+    assert ".pdf" not in system
+    assert "ASCII" in system
