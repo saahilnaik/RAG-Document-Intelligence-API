@@ -180,7 +180,11 @@ def get_answer(
     logger.info(f"Generated answer with {len(sources)} sources")
     session_memory.add_turn(session_id, question, answer_text, owner_id)
     return AnswerResponse(
-        answer=answer_text, sources=sources, session_id=session_id, unverified_citations=unverified
+        answer=answer_text,
+        sources=sources,
+        session_id=session_id,
+        unverified_citations=unverified,
+        contexts=[doc.page_content for doc in docs],
     )
 
 

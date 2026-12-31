@@ -100,3 +100,15 @@ def test_stream_does_not_block_event_loop(monkeypatch, store):
 
     # A blocked loop would record ~0 ticks during the 0.4s retrieval.
     assert asyncio.run(run()) >= 10
+
+
+def test_answer_keeps_full_context_for_evaluation_but_does_not_serialize_it(monkeypatch, store):
+    long_text = "x" * 400 + " Sources are cited in the format [filename:page]."
+    store.return_value = [Document(page_content=long_text, metadata={"doc_id": "d1", "filename": "a.pdf"})]
+    _use_llm(monkeypatch, ["ok"])
+
+    resp = qa.get_answer("How are sources cited?", SID, owner_id="alice")
+
+    assert resp.contexts == [long_text]  # what the model saw, for the RAGAS judge
+    assert len(resp.sources[0].text) == 300  # display preview unchanged
+    assert "contexts" not in resp.model_dump()
