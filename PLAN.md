@@ -1,6 +1,6 @@
 # PLAN.md — Agentic RAG Document Intelligence API
 
-> Project roadmap and status. Last updated 2026-12-20. For architecture, commands and conventions see CLAUDE.md (local, gitignored) and README.md.
+> Project roadmap and status. Last updated 2026-12-31. For architecture, commands and conventions see CLAUDE.md (local, gitignored) and README.md.
 
 ## Goal
 
@@ -54,6 +54,7 @@ Only external signup: a free Groq account.
 ├── frontend/                   Next.js app (components, lib/api|store|useChat, __tests__)
 ├── Dockerfile  docker-compose.yml  Caddyfile
 ├── requirements.txt            runtime deps
+├── constraints.txt             tested versions (used by Dockerfile and CI)
 ├── requirements-dev.txt        + pytest, fakeredis, ruff
 ├── ruff.toml  pytest.ini  .pre-commit-config.yaml  .gitattributes
 ├── .github/workflows/ci.yml
@@ -90,21 +91,16 @@ Only external signup: a free Groq account.
 - [x] Through Caddy: frontend 200, `/v1/documents` 401 without key and 200 with key; probes and `/metrics` intentionally not exposed
 - [x] Upload → worker ingestion → `/ask` and `/ask/stream` return cited answers
 - [x] `docker compose restart`: documents (Postgres) and vectors (Chroma) persist
-- [ ] Cold `docker compose down` then `up --build` from scratch (builds pass in CI; slow Debian mirror made a full local cold build impractical)
+- [x] Cold `down`, no-cache build, `up` (2026-12-31): all services healthy; upload, ingest, ask, stream, delete pass through Caddy
 
 ## Open items
 
-Ordered by priority.
+Done on 2026-12-31: RAGAS gate fixed (the judge was scored against 300-character source previews; faithfulness 0.47 -> 0.81), security hardening merged, README polish, streaming/citation quirks, `constraints.txt` lock file, Chroma and worker healthchecks, eval report fallback path.
 
-1. **Confirm the RAGAS gate passes.** `sample.pdf` was missing the citation-format fact that `sample_qa.jsonl` question 5 expects, so a correct "not specified" answer scored 0.0 and pulled mean faithfulness to 0.496 (< 0.50). The PDF now states it. *Not yet verified*: no judge scores were obtainable while the Groq daily quota (100 requests/day on `gpt-oss-120b`) was exhausted. Check the scheduled run on 2026-12-21 05:00 UTC (or trigger it manually). If it fails on 429s again, change the judge model or shrink the eval; if it passes, re-check threshold margins (`faithfulness=0.50`, `answer_relevancy=0.60`, consider 0.55) and re-calibrate after any model change.
-2. **README polish (old Step 9).** Still missing: problem statement, Mermaid architecture diagram, `curl` examples for each endpoint, "why" decisions beyond the current design notes, sample RAGAS output, roadmap section.
-3. **Streaming and citation quirks.**
-   - `astream_answer` emits many empty `token` events (reasoning deltas from gpt-oss); skip empty deltas.
-   - gpt-oss sometimes emits fullwidth `【file:1】` citations despite the prompt; `services/citations.py` does not handle them, so they may bypass verification.
-   - The prompt's example `[report.pdf:3]` can be echoed back in answers and flagged as unverified.
-4. **Caddy / compose hardening.** No per-key rate limiting (uploads and `/ask` spend Groq quota); no CSP header; `forwarded_allow_ips="*"` in `gunicorn.conf.py` is only safe while port 8000 stays unpublished; no healthchecks for chroma/worker; no resource limits (the api and worker each load their own embedding model).
-5. **Reproducible builds.** Runtime dependencies are `>=` only; add a lock or constraints file (past breakages: opentelemetry, langchain-community).
-6. **Housekeeping.** Eval script cannot write `eval_results/` when run inside the image as the non-root user (CI is unaffected).
+1. **Deploy to production.** Frontend on Vercel (proxy route and steps in README). The backend needs its own host with HTTPS: **not chosen yet**.
+2. **Access control for the public site.** `SITE_PASSWORD` is a shared password; all visitors share one backend user. Real accounts would be needed for a multi-user product.
+3. **Uploads over 4.5 MB** fail through the Vercel proxy.
+4. **Re-calibrate RAGAS thresholds** (`0.50` / `0.60`) once a few scheduled runs show the spread after the fix.
 
 ## Verification checklist
 
