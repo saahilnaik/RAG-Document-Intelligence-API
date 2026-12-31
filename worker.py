@@ -48,4 +48,5 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(_settings.REDIS_URL or "redis://localhost:6379/0")
     max_tries = _settings.INGEST_MAX_TRIES
     job_timeout = 900
+    health_check_interval = 30  # read by `arq --check` (compose healthcheck)
     max_jobs = 2  # embedding is CPU-heavy; keep concurrency low
